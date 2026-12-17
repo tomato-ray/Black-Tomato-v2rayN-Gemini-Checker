@@ -1,13 +1,17 @@
-"""Persistent storage with portable mode, cache TTL, and Windows DPAPI secret encryption."""
+"""
+Persistent storage with portable mode, separate usage/favorite records (never wiped on refresh),
+optional results cache, and Windows DPAPI secret encryption.
+"""
 import base64
 import json
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
 
-from .models import AppSettings, CheckResult, CheckStatus
+from .models import AppSettings, CheckResult, CheckStatus, NodeUsage
 
 try:
     import win32crypt  # type: ignore
@@ -40,8 +44,10 @@ class AppStorage:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.settings_path = self.data_dir / "settings.json"
         self.results_path = self.data_dir / "results_cache.json"
+        self.usage_path = self.data_dir / "usage_stats.json"
         self.secret_path = self.data_dir / "api_key.dpapi"
 
+    # ---- Settings ----
     def load_settings(self) -> AppSettings:
         if not self.settings_path.is_file():
             return AppSettings()
@@ -58,6 +64,52 @@ class AppStorage:
             json.dump(settings.to_dict(), f, ensure_ascii=False, indent=2)
         os.replace(tmp, self.settings_path)
 
+    # ---- Local Usage & Favorites (persistent across refreshes) ----
+    def load_usage(self) -> Dict[str, NodeUsage]:
+        if not self.usage_path.is_file():
+            return {}
+        try:
+            with open(self.usage_path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            return {name: NodeUsage.from_dict(v) for name, v in raw.items() if isinstance(v, dict)}
+        except Exception:
+            return {}
+
+    def save_usage(self, usage: Dict[str, NodeUsage]) -> None:
+        payload = {
+            name: u.to_dict()
+            for name, u in usage.items()
+            if u.pinned or u.use_count > 0
+        }
+        tmp = self.usage_path.with_suffix(".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, self.usage_path)
+
+    def increment_usage(self, usage: Dict[str, NodeUsage], node_name: str, delta: int = 1) -> NodeUsage:
+        u = usage.get(node_name) or NodeUsage()
+        u.use_count = max(0, u.use_count + delta)
+        u.last_used_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        usage[node_name] = u
+        self.save_usage(usage)
+        return u
+
+    def toggle_pin(self, usage: Dict[str, NodeUsage], node_name: str) -> NodeUsage:
+        u = usage.get(node_name) or NodeUsage()
+        u.pinned = not u.pinned
+        usage[node_name] = u
+        self.save_usage(usage)
+        return u
+
+    def reset_usage(self, usage: Dict[str, NodeUsage], node_name: str) -> None:
+        if node_name in usage:
+            usage[node_name].use_count = 0
+            usage[node_name].last_used_at = ""
+            if not usage[node_name].pinned:
+                del usage[node_name]
+            self.save_usage(usage)
+
+    # ---- Results Cache (optional, cleared on Refresh) ----
     def load_results(self, ttl_hours: int = 24) -> Dict[str, CheckResult]:
         if not self.results_path.is_file():
             return {}
@@ -97,6 +149,7 @@ class AppStorage:
         if self.results_path.is_file():
             self.results_path.unlink()
 
+    # ---- Secure API Key Storage (Windows DPAPI) ----
     def has_api_key(self) -> bool:
         return self.secret_path.is_file() and self.secret_path.stat().st_size > 0
 

@@ -1,6 +1,6 @@
 """
 Read-only loader for local v2rayN (velocore edition) node list and metadata.
-Strictly NEVER modifies guiNDB.db, guiNConfig.json, or velo-nodes.conf.
+Automatically groups US nodes together and non-US nodes together, ordered by lowest delay.
 """
 import json
 import os
@@ -15,13 +15,14 @@ from .models import NodeInfo
 _US_NAME_RE = re.compile(r"(?<![A-Za-z])(US|USA|United\s*States)(?![A-Za-z])", re.I)
 
 
+def is_us_node_name(name: str) -> bool:
+    if not name:
+        return False
+    return ("美国" in name) or ("🇺🇸" in name) or bool(_US_NAME_RE.search(name))
+
+
 def is_us_node(node: NodeInfo) -> bool:
-    name = node.name or ""
-    if "美国" in name or "🇺🇸" in name:
-        return True
-    if _US_NAME_RE.search(name):
-        return True
-    return False
+    return node.is_us or is_us_node_name(node.name)
 
 
 def locate_v2rayn_paths(v2rayn_dir: str) -> Dict[str, Path]:
@@ -29,7 +30,6 @@ def locate_v2rayn_paths(v2rayn_dir: str) -> Dict[str, Path]:
     return {
         "base": base,
         "velocore_exe": base / "bin" / "velocore" / "velocore.exe",
-        "geoip_db": base / "bin" / "Country.mmdb",
         "velo_nodes_conf": base / "binConfigs" / "velo-nodes.conf",
         "db_path": base / "guiConfigs" / "guiNDB.db",
         "gui_config": base / "guiConfigs" / "guiNConfig.json",
@@ -52,24 +52,18 @@ def _find_running_v2rayn_dirs() -> List[Path]:
         return []
     found: List[Path] = []
     try:
-        import win32api  # type: ignore
-        import win32con  # type: ignore
-        import win32process  # type: ignore
+        import win32api, win32con, win32process  # type: ignore
 
         for pid in win32process.EnumProcesses():
             if not pid:
                 continue
             handle = None
             try:
-                handle = win32api.OpenProcess(
-                    win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid
-                )
-                exe_path = win32process.GetModuleFileNameEx(handle, 0)
-                p = Path(exe_path)
-                low = p.name.lower()
-                if low == "v2rayn.exe":
+                handle = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                p = Path(win32process.GetModuleFileNameEx(handle, 0))
+                if p.name.lower() == "v2rayn.exe":
                     found.append(p.parent)
-                elif low == "velocore.exe" and p.parent.parent.name.lower() == "bin":
+                elif p.name.lower() == "velocore.exe" and p.parent.parent.name.lower() == "bin":
                     found.append(p.parent.parent.parent)
             except Exception:
                 continue
@@ -88,78 +82,62 @@ def auto_detect_v2rayn_dir(preferred_dir: Optional[str] = None) -> Optional[str]
     candidates: List[Path] = []
     if preferred_dir and preferred_dir.strip():
         candidates.append(Path(preferred_dir))
-
     candidates.extend(_find_running_v2rayn_dirs())
 
-    app_dir = (
-        Path(sys.executable).resolve().parent
-        if getattr(sys, "frozen", False)
-        else Path(__file__).resolve().parent.parent
-    )
-    candidates.extend(
-        [
-            app_dir,
-            app_dir.parent,
-            app_dir / "v2rayN",
-            app_dir.parent / "v2rayN",
-            app_dir.parent / "vpn",
-        ]
-    )
-
-    for drive in ("C:", "D:", "E:", "F:"):
-        candidates.append(Path(f"{drive}\\v2rayN"))
-        candidates.append(Path(f"{drive}\\vpn"))
-        candidates.append(Path(f"{drive}\\Tools\\v2rayN"))
-    local_app = os.environ.get("LOCALAPPDATA")
-    if local_app:
-        candidates.append(Path(local_app) / "Programs" / "v2rayN")
-    user_profile = os.environ.get("USERPROFILE")
-    if user_profile:
-        candidates.append(Path(user_profile) / "Desktop" / "v2rayN")
-        candidates.append(Path(user_profile) / "Downloads" / "v2rayN")
+    app_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+    candidates.extend([app_dir, app_dir.parent, app_dir / "v2rayN", app_dir.parent / "v2rayN", app_dir.parent / "vpn"])
+    for drive in ("D:", "C:", "E:", "F:"):
+        candidates.extend([Path(f"{drive}\\vpn"), Path(f"{drive}\\v2rayN"), Path(f"{drive}\\Tools\\v2rayN")])
+    if os.environ.get("LOCALAPPDATA"):
+        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Programs" / "v2rayN")
+    if os.environ.get("USERPROFILE"):
+        candidates.extend([Path(os.environ["USERPROFILE"]) / "Desktop" / "v2rayN", Path(os.environ["USERPROFILE"]) / "Downloads" / "v2rayN"])
 
     seen = set()
     for c in candidates:
-        try:
-            norm = str(c.resolve()) if c.exists() else str(c)
-        except Exception:
-            norm = str(c)
-        key = norm.lower()
-        if key in seen:
+        norm = str(c.resolve()) if c.exists() else str(c)
+        if norm.lower() in seen:
             continue
-        seen.add(key)
-        ok, _ = validate_v2rayn_dir(norm)
-        if ok:
+        seen.add(norm.lower())
+        if validate_v2rayn_dir(norm)[0]:
             return norm
     return None
+
+
+def read_active_node_name(v2rayn_dir: str) -> Optional[str]:
+    """Fast read-only check of currently selected node remarks in v2rayN."""
+    paths = locate_v2rayn_paths(v2rayn_dir)
+    if not paths["gui_config"].is_file() or not paths["db_path"].is_file():
+        return None
+    try:
+        with open(paths["gui_config"], "r", encoding="utf-8", errors="replace") as f:
+            idx = json.load(f).get("IndexId")
+        if not idx:
+            return None
+        conn = sqlite3.connect(f"file:{paths['db_path'].as_posix()}?mode=ro", uri=True, timeout=2.0)
+        row = conn.execute("SELECT Remarks FROM ProfileItem WHERE IndexId = ?", (idx,)).fetchone()
+        conn.close()
+        return row[0].strip() if (row and row[0]) else None
+    except Exception:
+        return None
 
 
 def _read_db_metadata(db_path: Path, gui_config_path: Path) -> Tuple[Dict[str, Tuple[Optional[int], Optional[str]]], Optional[str]]:
     meta: Dict[str, Tuple[Optional[int], Optional[str]]] = {}
     active_remarks: Optional[str] = None
-
     active_index_id: Optional[str] = None
     if gui_config_path.is_file():
         try:
             with open(gui_config_path, "r", encoding="utf-8", errors="replace") as f:
-                cfg = json.load(f)
-            active_index_id = cfg.get("IndexId")
+                active_index_id = json.load(f).get("IndexId")
         except Exception:
             pass
-
     if not db_path.is_file():
         return meta, active_remarks
-
     try:
-        uri = f"file:{db_path.as_posix()}?mode=ro"
-        conn = sqlite3.connect(uri, uri=True, timeout=3.0)
-        cur = conn.cursor()
-        rows = cur.execute(
-            """
-            SELECT p.IndexId, p.Remarks, e.Delay, e.IpInfo
-            FROM ProfileItem p
-            LEFT JOIN ProfileExItem e ON p.IndexId = e.IndexId
-            """
+        conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True, timeout=3.0)
+        rows = conn.execute(
+            "SELECT p.IndexId, p.Remarks, e.Delay, e.IpInfo FROM ProfileItem p LEFT JOIN ProfileExItem e ON p.IndexId = e.IndexId"
         ).fetchall()
         for idx_id, remarks, delay, ip_info in rows:
             if remarks:
@@ -171,11 +149,11 @@ def _read_db_metadata(db_path: Path, gui_config_path: Path) -> Tuple[Dict[str, T
         conn.close()
     except Exception:
         pass
-
     return meta, active_remarks
 
 
 def load_nodes_from_v2rayn(v2rayn_dir: str) -> List[NodeInfo]:
+    """Load nodes and group US nodes together first, then other regions (each sorted by delay asc)."""
     paths = locate_v2rayn_paths(v2rayn_dir)
     conf_path = paths["velo_nodes_conf"]
     if not conf_path.is_file():
@@ -206,6 +184,10 @@ def load_nodes_from_v2rayn(v2rayn_dir: str) -> List[NodeInfo]:
                         v2rayn_delay_ms=delay_ms,
                         v2rayn_ip_info=ip_info,
                         is_active_in_v2rayn=(name == active_remarks),
+                        is_us=is_us_node_name(name),
                     )
                 )
+
+    # Default grouping: US nodes together first, then other regions; within group sort by delay asc then name
+    nodes.sort(key=lambda n: (0 if n.is_us else 1, n.v2rayn_delay_ms if n.v2rayn_delay_ms is not None else 999999, n.name))
     return nodes

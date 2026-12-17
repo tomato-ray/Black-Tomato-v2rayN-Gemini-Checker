@@ -1,4 +1,4 @@
-"""Data models, status definitions, and configuration schema."""
+"""Data models, status definitions, usage stats, and settings schema (v1.3.0)."""
 from dataclasses import dataclass, asdict
 from enum import Enum
 from typing import Dict, Optional, Any
@@ -50,6 +50,29 @@ class NodeInfo:
     v2rayn_delay_ms: Optional[int] = None
     v2rayn_ip_info: Optional[str] = None
     is_active_in_v2rayn: bool = False
+    is_us: bool = False
+
+
+@dataclass
+class NodeUsage:
+    use_count: int = 0
+    pinned: bool = False
+    last_used_at: str = ""
+
+    @property
+    def is_favorite(self) -> bool:
+        return self.pinned or self.use_count > 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "NodeUsage":
+        return cls(
+            use_count=int(data.get("use_count", 0) or 0),
+            pinned=bool(data.get("pinned", False)),
+            last_used_at=str(data.get("last_used_at", "") or ""),
+        )
 
 
 @dataclass
@@ -75,6 +98,10 @@ class CheckResult:
     ip_org: Optional[str] = None
     google_tz_label: Optional[str] = None
     tz_consistent: Optional[bool] = None
+    # v1.5.0: Optional on-demand IP Purity fields (never populated during fast Gemini scan)
+    purity_score: Optional[int] = None
+    purity_label: Optional[str] = None        # e.g. "95 · 极佳(住宅)"
+    purity_summary: str = ""
     api_status: Optional[str] = None
     api_detail: Optional[str] = None
     surface_note: str = ""
@@ -95,14 +122,17 @@ class CheckResult:
 
 @dataclass
 class AppSettings:
-    v2rayn_dir: str = ""  # Empty by default; auto-detected on first startup
-    timeout_seconds: float = 10.0
-    max_concurrency: int = 6
+    v2rayn_dir: str = ""  # Auto-detected on startup
+    timeout_seconds: float = 8.0
+    max_concurrency: int = 12
     retry_count: int = 1
     result_ttl_hours: int = 24
     detect_mode: str = DetectMode.STANDARD.value
     dedup_exit_ip: bool = True
-    request_jitter_ms: int = 120
+    request_jitter_ms: int = 25
+    restore_last_results_on_startup: bool = False  # Default False: fresh state on startup/refresh!
+    auto_launch_v2rayn: bool = True                # Auto-start v2rayN in background if not running
+    auto_hide_v2rayn_window: bool = True           # Hide v2rayN taskbar window to background/tray automatically
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

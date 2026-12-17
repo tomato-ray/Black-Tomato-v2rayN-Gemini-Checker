@@ -1,4 +1,4 @@
-"""GUI entrypoint for v2rayN Gemini Region Availability Checker."""
+"""GUI entrypoint for v2rayN Gemini Region Availability Checker v1.3.0."""
 import sys
 from src.gui import launch_gui
 

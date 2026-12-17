@@ -1,10 +1,16 @@
-# Build portable Windows executables (GUI + CLI) and ZIP package
+# Build portable Windows executables (GUI + CLI) and ZIP package (v1.5.1)
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
 foreach ($d in @("build", "dist", "release")) {
     if (Test-Path $d) { Remove-Item -Recurse -Force $d }
+}
+
+if (-not (Test-Path "assets\black_tomato.ico")) {
+    Write-Output "=== Generating Black Tomato icon assets ==="
+    & python scripts\make_icon.py
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $CommonExcludes = @(
@@ -26,13 +32,16 @@ $WinHidden = @(
     "--hidden-import", "win32crypt",
     "--hidden-import", "win32api",
     "--hidden-import", "win32con",
-    "--hidden-import", "win32process"
+    "--hidden-import", "win32process",
+    "--hidden-import", "win32gui"
 )
 
 Write-Output "=== Building GUI: v2rayN-Gemini-Checker.exe ==="
 $GuiArgs = @(
     "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
     "--name", "v2rayN-Gemini-Checker",
+    "--icon", "assets\black_tomato.ico",
+    "--add-data", "assets;assets",
     "--exclude-module", "PyQt6.QtWebEngineCore",
     "--exclude-module", "PyQt6.QtWebEngineWidgets",
     "--exclude-module", "PyQt6.QtMultimedia",
@@ -48,6 +57,7 @@ Write-Output "=== Building CLI: v2rayN-Gemini-CLI.exe ==="
 $CliArgs = @(
     "-m", "PyInstaller", "--noconfirm", "--clean", "--console", "--onefile",
     "--name", "v2rayN-Gemini-CLI",
+    "--icon", "assets\black_tomato.ico",
     "--exclude-module", "PyQt6"
 ) + $CommonExcludes + $WinHidden + @("cli.py")
 & python @CliArgs
@@ -57,6 +67,7 @@ $PortableDir = Join-Path $ProjectRoot "release\v2rayN-Gemini-Checker-Portable"
 New-Item -ItemType Directory -Path $PortableDir -Force | Out-Null
 Copy-Item -Path "dist\v2rayN-Gemini-Checker\*" -Destination $PortableDir -Recurse -Force
 Copy-Item -Path "dist\v2rayN-Gemini-CLI.exe" -Destination $PortableDir -Force
+Copy-Item -Path "assets" -Destination (Join-Path $PortableDir "assets") -Recurse -Force
 Set-Content -Path (Join-Path $PortableDir "portable.flag") -Value "portable=true" -Encoding UTF8
 Copy-Item -Path "README.md" -Destination (Join-Path $PortableDir "README.md") -Force
 

@@ -11,3 +11,7 @@ results/
 *.log
 *.dpapi
 .env
+Region.iconset/
+.DS_Store
+ui_preview.png
+saved_local_data/

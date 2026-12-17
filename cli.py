@@ -1,4 +1,4 @@
-"""Standalone CLI Verification Tool for v2rayN Gemini Region Availability (v1.2.0)."""
+"""Standalone CLI for v2rayN Gemini Region Availability Checker (v1.3.0, high-speed streaming + --recommend)."""
 import argparse
 import asyncio
 import os
@@ -35,10 +35,47 @@ async def run_cli(args: argparse.Namespace) -> int:
             v2_dir = detected
             print(f"[自动定位] 使用本机 v2rayN 目录: {v2_dir}", flush=True)
         else:
-            print(f"[错误] {msg}，请使用 --v2rayn-dir 指定安装目录。", file=sys.stderr)
+            print(f"[错误] {msg}", file=sys.stderr)
             return 2
 
     all_nodes = load_nodes_from_v2rayn(v2_dir)
+    storage = AppStorage()
+    usage = storage.load_usage()
+
+    settings = AppSettings(
+        v2rayn_dir=v2_dir,
+        timeout_seconds=args.timeout,
+        max_concurrency=args.concurrency,
+        retry_count=args.retries,
+        detect_mode=args.mode,
+        dedup_exit_ip=not args.no_dedup,
+    )
+    api_key = (os.environ.get("GEMINI_API_KEY") or storage.load_api_key()) if settings.detect_mode == DetectMode.API_ENHANCED.value else None
+    detector = GeminiRegionDetector(settings, api_key=api_key)
+
+    if args.recommend:
+        favs = [n for n in all_nodes if n.name in usage and usage[n.name].is_favorite]
+        favs.sort(key=lambda n: (0 if usage[n.name].pinned else 1, -usage[n.name].use_count, n.v2rayn_delay_ms or 999999))
+        us_nodes = [n for n in all_nodes if is_us_node(n)]
+        other_nodes = [n for n in all_nodes if not is_us_node(n)]
+        tiers = [("常用节点", favs), ("美国节点", us_nodes), ("其他地区节点", other_nodes)]
+        t0 = time.monotonic()
+        tier_name, winner = await detector.fast_recommend(
+            tiers,
+            on_tier=lambda tn, cnt: print(f"[快速推荐] 进入层级: {tn} (候选 {cnt} 个)...", flush=True),
+            on_result=lambda res, d, t: print(
+                f"  已探测 [{d}] {res.status:6s} | {res.node:18s} | {res.google_region or '-'} "
+                f"{_console_safe(res.sub_region_label or '')} ({res.elapsed_ms}ms)",
+                flush=True,
+            ),
+        )
+        dt = time.monotonic() - t0
+        if winner:
+            print(f"\n[推荐命中] 层级={tier_name} | 节点={winner.node} | 地区={winner.google_region} | {_console_safe(winner.sub_region_label or '')} | 总耗时 {dt:.2f}s")
+            return 0
+        print(f"\n[未命中] 未找到可用节点 (总耗时 {dt:.2f}s)")
+        return 1
+
     if args.nodes:
         wanted = {x.strip() for x in args.nodes.split(",") if x.strip()}
         selected = [n for n in all_nodes if n.name in wanted]
@@ -52,33 +89,11 @@ async def run_cli(args: argparse.Namespace) -> int:
 
     if args.limit and args.limit > 0:
         selected = selected[: args.limit]
-
     if not selected:
         print("[提示] 未匹配到任何节点。")
         return 1
 
-    settings = AppSettings(
-        v2rayn_dir=v2_dir,
-        timeout_seconds=args.timeout,
-        max_concurrency=args.concurrency,
-        retry_count=args.retries,
-        detect_mode=args.mode,
-        dedup_exit_ip=not args.no_dedup,
-    )
-
-    api_key = None
-    if settings.detect_mode == DetectMode.API_ENHANCED.value:
-        api_key = os.environ.get("GEMINI_API_KEY") or AppStorage().load_api_key()
-        if not api_key:
-            print("[警告] 已选择 api_enhanced 模式但未提供 GEMINI_API_KEY，将仅执行免认证双源检测。")
-
-    print(
-        f"加载节点: {len(all_nodes)} | 本次检测: {len(selected)} | 模式: {settings.detect_mode} "
-        f"| 并发: {settings.max_concurrency} | IP去重: {settings.dedup_exit_ip}",
-        flush=True,
-    )
-
-    detector = GeminiRegionDetector(settings, api_key=api_key)
+    print(f"加载节点: {len(all_nodes)} | 本次检测: {len(selected)} | 并发: {settings.max_concurrency} | IP抢占去重: {settings.dedup_exit_ip}", flush=True)
     t0 = time.monotonic()
 
     def on_result(res, done_cnt, total):
@@ -86,54 +101,36 @@ async def run_cli(args: argparse.Namespace) -> int:
         sub_tag = f" | {_console_safe(res.sub_region_label)}" if res.sub_region_label else ""
         print(
             f"[{done_cnt:3d}/{total:3d}] {res.status:8s} | {res.node:20s} | "
-            f"Google={str(res.google_region or '-'):12s}{sub_tag} | "
-            f"IP={str(res.exit_ip or '-'):15s} ({res.elapsed_ms}ms){dedup_tag}",
+            f"Google={str(res.google_region or '-'):12s}{sub_tag} | IP={str(res.exit_ip or '-'):15s} ({res.elapsed_ms}ms){dedup_tag}",
             flush=True,
         )
 
-    try:
-        results = await detector.check_many(selected, on_result=on_result)
-    except KeyboardInterrupt:
-        detector.cancel()
-        print("\n[已中断] 已清理全部临时代理进程。", file=sys.stderr)
-        return 130
-
+    results = await detector.check_many(selected, on_result=on_result)
     elapsed = time.monotonic() - t0
-    print(f"\n================ 检测汇总 ({len(results)} 节点, 耗时 {elapsed:.1f}s) ================")
+    print(f"\n================ 检测汇总 ({len(results)} 节点, 耗时 {elapsed:.2f}s) ================")
     for status, cnt in Counter(r.status for r in results).most_common():
         print(f"  {status:12s}: {cnt}")
-
-    us_states = Counter(
-        r.us_state_key for r in results if r.status == CheckStatus.PASS.value and r.us_state_key
-    )
-    if us_states:
-        print("\n  [准入通过的美国节点按州分布]")
-        for st, cnt in us_states.most_common():
-            print(f"    {st:16s}: {cnt} 个")
-
     if args.export_csv:
-        n = export_csv(results, Path(args.export_csv))
-        print(f"已导出 CSV ({n} 条): {args.export_csv}")
+        export_csv(results, Path(args.export_csv))
     if args.export_json:
-        n = export_json(results, Path(args.export_json))
-        print(f"已导出 JSON ({n} 条): {args.export_json}")
+        export_json(results, Path(args.export_json))
     if args.export_passed:
-        n = export_passed_names(results, Path(args.export_passed))
-        print(f"已导出准入通过节点名 ({n} 条): {args.export_passed}")
+        export_passed_names(results, Path(args.export_passed))
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="v2rayN Gemini 地区可用性独立检测工具 (CLI)")
-    parser.add_argument("--v2rayn-dir", default="", help="v2rayN 安装目录（留空则自动检测）")
-    parser.add_argument("--all", action="store_true", help="检测全部节点")
-    parser.add_argument("--us-only", action="store_true", help="一键仅检测美国节点（名称含 美国/US/USA）")
-    parser.add_argument("--nodes", default="", help="指定节点名称（逗号分隔）")
-    parser.add_argument("--filter", default="", help="按正则表达式筛选节点名称")
-    parser.add_argument("--limit", type=int, default=0, help="限制最大检测节点数")
+    parser = argparse.ArgumentParser(description="v2rayN Gemini 地区可用性检测工具 (CLI v1.3.0)")
+    parser.add_argument("--v2rayn-dir", default="")
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--us-only", action="store_true")
+    parser.add_argument("--recommend", action="store_true", help="快速推荐：常用 -> 美国 -> 其他，命中即停")
+    parser.add_argument("--nodes", default="")
+    parser.add_argument("--filter", default="")
+    parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--mode", choices=[m.value for m in DetectMode], default=DetectMode.STANDARD.value)
-    parser.add_argument("--concurrency", type=int, default=6)
-    parser.add_argument("--timeout", type=float, default=10.0)
+    parser.add_argument("--concurrency", type=int, default=12)
+    parser.add_argument("--timeout", type=float, default=8.0)
     parser.add_argument("--retries", type=int, default=1)
     parser.add_argument("--no-dedup", action="store_true")
     parser.add_argument("--export-csv", default="")

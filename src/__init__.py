@@ -1,2 +1,2 @@
-"""v2rayN Gemini Region Availability Checker package."""
-__version__ = "1.2.0"
+"""v2rayN Gemini Region Availability Checker (v1.5.1)."""
+__version__ = "1.5.1"
