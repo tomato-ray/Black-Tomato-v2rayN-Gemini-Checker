@@ -1,5 +1,5 @@
 """
-Modern Redesigned PyQt6 Desktop GUI for v2rayN Gemini Checker (v1.4.0).
+Modern Redesigned PyQt6 Desktop GUI for Black Tomato (v2rayN-Gemini-Checker) v1.5.1.
 - Black Tomato brand identity & crisp multi-DPI window/taskbar icon.
 - Direct live node switching via velocore REST API (double-click, inspector button, context menu, Fast Recommend).
 - Auto-launches v2rayN.exe minimized in background on boot/startup when offline.
@@ -701,7 +701,7 @@ class MainWindow(QMainWindow):
         self._live_state: LiveProxyState = LiveProxyState()
         self._last_seen_live_node: Optional[str] = None
 
-        self.setWindowTitle(f"Black Tomato · v2rayN Gemini 节点控制台 v{__version__}")
+        self.setWindowTitle(f"Black Tomato (v2rayN-Gemini-Checker) v{__version__}")
         self.resize(1240, 760)
         self._apply_window_icon()
         self._init_ui()
@@ -747,9 +747,9 @@ class MainWindow(QMainWindow):
 
         title_col = QVBoxLayout()
         title_col.setSpacing(0)
-        lbl_title = QLabel("Tomato Gemini")
+        lbl_title = QLabel("Black Tomato")
         lbl_title.setStyleSheet("font-size: 14px; font-weight: 700; color: #111827;")
-        lbl_sub = QLabel("地区检测 · 直连切换")
+        lbl_sub = QLabel("v2rayN Gemini 检测 · 热切换")
         lbl_sub.setStyleSheet("font-size: 11px; color: #64748B;")
         title_col.addWidget(lbl_title)
         title_col.addWidget(lbl_sub)

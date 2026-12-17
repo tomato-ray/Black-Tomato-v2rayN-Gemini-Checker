@@ -1,4 +1,4 @@
-"""GUI entrypoint for v2rayN Gemini Region Availability Checker v1.3.0."""
+"""GUI entrypoint for Black Tomato (v2rayN-Gemini-Checker) v1.5.1."""
 import sys
 from src.gui import launch_gui
 

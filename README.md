@@ -1,6 +1,6 @@
-# v2rayN / Clash Verge Gemini 地区可用性检测工具
+# Black Tomato (`v2rayN-Gemini-Checker`)
 
-一个面向 **Windows (`v2rayN` · Black Tomato v1.5.1)** 与 **macOS (`Clash Verge Rev` · 社区适配版 v0.1.0)** 的 **Google Gemini / Antigravity 地区准入批量检测工具集**。
+**Black Tomato**（原名 `v2rayN-Gemini-Checker`）是一款面向 **Windows (`v2rayN` · Black Tomato v1.5.1)** 的 **Google Gemini / Antigravity 地区准入批量检测、美国细分州定位与后台热切换控制台**；仓库同时收录社区适配的 **macOS (`Clash Verge Rev` · Gemini 地区检测 v0.1.0)** 子项目。
 
 > **为什么需要它？**  
 > 很多代理节点可以正常访问 Google / YouTube，第三方 IP 库也显示为美国/台湾，且访问 `gemini.google.com` 返回 HTTP 200，但 Google 实际将出口 IP 判定为不支持地区（如中国大陆“送中”），导致 Gemini 或 Google Antigravity 无法使用。本工具通过 **Google 自身双源免认证接口**交叉验证出口 IP 的真实地区归属，一键筛选真正可用的节点。
@@ -9,16 +9,14 @@
 
 ## 仓库目录与平台区分
 
-本仓库包含两套针对不同操作系统与代理客户端的实现，源码目录与 Releases 安装包彼此独立：
-
-| 平台与版本 | 对应代理客户端 | 源码目录 | Releases 压缩包 | 核心特性 |
+| 平台与名称 | 对应代理客户端 | 源码目录 | Releases 压缩包 | 核心特性 |
 |---|---|---|---|---|
-| **Windows 版 (`v1.5.1`)** | `v2rayN`（`velocore` 内核版） | 仓库根目录（`app.py` / `cli.py` / `src/`） | `v2rayN-Gemini-Checker-Portable-win64.zip` | PyQt6 现代界面、CLI、快速推荐、热切换直连、v2rayN 后台静默托管、美国 50 州定位、按需 IP 纯净度评估 |
-| **macOS 版 (`v0.1.0`)** | `Clash Verge Rev` | [`macos/`](macos/) 子目录（详见 [macos/README.md](macos/README.md)） | `Gemini-Region-Checker-macOS-ClashVerge-v0.1.0.zip` | 零第三方 Python 依赖、`Gemini 地区检测.app` 菜单入口、支持当前代理 / 美国节点 / 全量独立节点检测并输出报告 |
+| **Black Tomato (`v1.5.1`)** · Windows 版 | `v2rayN`（`velocore` 内核版） | 仓库根目录（`app.py` / `cli.py` / `src/`） | `BlackTomato-Portable-win64.zip` | PyQt6 现代界面、CLI、快速推荐、热切换直连、v2rayN 后台静默托管、美国 50 州定位、按需 IP 纯净度评估 |
+| **Gemini 地区检测 (`v0.1.0`)** · macOS 版 | `Clash Verge Rev` | [`macos/`](macos/) 子目录（详见 [macos/README.md](macos/README.md)） | `Gemini-Region-Checker-macOS-ClashVerge-v0.1.0.zip` | 零第三方 Python 依赖、`Gemini 地区检测.app` 菜单入口、支持当前代理 / 美国节点 / 全量独立节点检测并输出报告 |
 
 ---
 
-## 一、Windows 版 (`v2rayN` · Black Tomato v1.5.1)
+## 一、Windows 版：Black Tomato (`v1.5.1`)
 
 ### 核心特性
 
@@ -45,8 +43,8 @@
 ### Windows 快速开始
 
 #### 方式 1：直接下载绿色便携版（推荐，无需 Python）
-1. 前往 [**Releases**](../../releases) 下载最新 `v2rayN-Gemini-Checker-Portable-win64.zip` 并解压到任意目录。
-2. 双击运行 **`v2rayN-Gemini-Checker.exe`**，程序会自动定位本机运行中或常见路径下的 `v2rayN` 目录（内置 `portable.flag`，配置保存在同级 `data/` 下，可随文件夹拷贝到其他电脑使用）。
+1. 前往 [**Releases**](../../releases) 下载最新 `BlackTomato-Portable-win64.zip` 并解压到任意目录。
+2. 双击运行 **`BlackTomato.exe`**，程序会自动定位本机运行中或常见路径下的 `v2rayN` 目录（内置 `portable.flag`，配置保存在同级 `data/` 下，可随文件夹拷贝到其他电脑使用）。
 3. 点击 **「⚡ 快速推荐」** 数秒锁定可用节点并一键直连，或点击 **「测美国」** / **「测全部」** 批量筛选。
 
 #### 方式 2：从源码运行与自行打包
@@ -70,11 +68,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 
 ---
 
-## 二、macOS 版 (`Clash Verge Rev` · 社区适配版 v0.1.0)
+## 二、macOS 版：Gemini 地区检测 (`Clash Verge Rev` · v0.1.0)
 
-本版本由金sir提供
-
-位于 [`macos/`](macos/) 子目录，沿用相同的 Google 双源网页判定思路，专为 **macOS + Clash Verge Rev** 独立适配实现（零第三方 Python 依赖，仅使用 macOS 系统 Python 3、curl 与 Ruby）。
+位于 [`macos/`](macos/) 子目录（保持原名），沿用相同的 Google 双源网页判定思路，专为 **macOS + Clash Verge Rev** 独立适配实现（零第三方 Python 依赖，仅使用 macOS 系统 Python 3、curl 与 Ruby）。
 
 - **支持模式**：仅检测当前代理（实时 `mixed-port`）、批量检测美国节点（独立隔离 `verge-mihomo` 临时内核与端口，不改变当前节点与系统代理）、批量检测全部独立节点。
 - **使用方式**：
@@ -97,7 +93,6 @@ python3 -B -m unittest discover -s macos -p "test_*.py" -v
 > **安全与隐私提示**：  
 > - 本工具仅用于检测代理出口 IP 的服务地区准入状态，不用于绕过任何服务商限制；同时请注意，Gemini / Antigravity 除出口 IP 外亦校验 Google 账号自身归属地。  
 > - 若在本地使用 Windows 版保存过个人 Gemini API Key（经本机 DPAPI 加密）或常用节点使用记录，向外分享程序文件夹前请先清空 `data/` 目录；macOS 批量报告保存于 `~/Library/Application Support/GeminiRegionChecker/Reports/`，分享前请注意对节点名称脱敏。
-> - 本工具全程由antigravity辅助开发。
 
 ---
 

@@ -1,4 +1,4 @@
-"""Standalone CLI for v2rayN Gemini Region Availability Checker (v1.3.0, high-speed streaming + --recommend)."""
+"""Standalone CLI for Black Tomato (v2rayN-Gemini-Checker v1.5.1, high-speed streaming + --recommend)."""
 import argparse
 import asyncio
 import os
@@ -120,7 +120,7 @@ async def run_cli(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="v2rayN Gemini 地区可用性检测工具 (CLI v1.3.0)")
+    parser = argparse.ArgumentParser(description="Black Tomato (v2rayN-Gemini-Checker) 命令行检测工具 v1.5.1")
     parser.add_argument("--v2rayn-dir", default="")
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--us-only", action="store_true")

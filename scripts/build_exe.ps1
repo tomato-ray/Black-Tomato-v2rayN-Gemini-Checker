@@ -1,4 +1,4 @@
-# Build portable Windows executables (GUI + CLI) and ZIP package (v1.5.1)
+# Build portable Windows executables (Black Tomato GUI + CLI) and ZIP package (v1.5.1)
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
@@ -36,10 +36,10 @@ $WinHidden = @(
     "--hidden-import", "win32gui"
 )
 
-Write-Output "=== Building GUI: v2rayN-Gemini-Checker.exe ==="
+Write-Output "=== Building GUI: BlackTomato.exe ==="
 $GuiArgs = @(
     "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
-    "--name", "v2rayN-Gemini-Checker",
+    "--name", "BlackTomato",
     "--icon", "assets\black_tomato.ico",
     "--add-data", "assets;assets",
     "--exclude-module", "PyQt6.QtWebEngineCore",
@@ -53,24 +53,24 @@ $GuiArgs = @(
 & python @GuiArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Output "=== Building CLI: v2rayN-Gemini-CLI.exe ==="
+Write-Output "=== Building CLI: BlackTomato-CLI.exe ==="
 $CliArgs = @(
     "-m", "PyInstaller", "--noconfirm", "--clean", "--console", "--onefile",
-    "--name", "v2rayN-Gemini-CLI",
+    "--name", "BlackTomato-CLI",
     "--icon", "assets\black_tomato.ico",
     "--exclude-module", "PyQt6"
 ) + $CommonExcludes + $WinHidden + @("cli.py")
 & python @CliArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$PortableDir = Join-Path $ProjectRoot "release\v2rayN-Gemini-Checker-Portable"
+$PortableDir = Join-Path $ProjectRoot "release\BlackTomato-Portable"
 New-Item -ItemType Directory -Path $PortableDir -Force | Out-Null
-Copy-Item -Path "dist\v2rayN-Gemini-Checker\*" -Destination $PortableDir -Recurse -Force
-Copy-Item -Path "dist\v2rayN-Gemini-CLI.exe" -Destination $PortableDir -Force
+Copy-Item -Path "dist\BlackTomato\*" -Destination $PortableDir -Recurse -Force
+Copy-Item -Path "dist\BlackTomato-CLI.exe" -Destination $PortableDir -Force
 Copy-Item -Path "assets" -Destination (Join-Path $PortableDir "assets") -Recurse -Force
 Set-Content -Path (Join-Path $PortableDir "portable.flag") -Value "portable=true" -Encoding UTF8
 Copy-Item -Path "README.md" -Destination (Join-Path $PortableDir "README.md") -Force
 
-$ZipPath = Join-Path $ProjectRoot "release\v2rayN-Gemini-Checker-Portable-win64.zip"
+$ZipPath = Join-Path $ProjectRoot "release\BlackTomato-Portable-win64.zip"
 Compress-Archive -Path $PortableDir -DestinationPath $ZipPath -CompressionLevel Optimal -Force
 Write-Output "Build complete: $ZipPath"
