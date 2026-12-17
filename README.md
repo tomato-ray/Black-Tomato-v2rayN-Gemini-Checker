@@ -70,6 +70,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 
 ## 二、macOS 版：Gemini 地区检测 (`Clash Verge Rev` · v0.1.0)
 
+本版本由金sir提供。
 位于 [`macos/`](macos/) 子目录（保持原名），沿用相同的 Google 双源网页判定思路，专为 **macOS + Clash Verge Rev** 独立适配实现（零第三方 Python 依赖，仅使用 macOS 系统 Python 3、curl 与 Ruby）。
 
 - **支持模式**：仅检测当前代理（实时 `mixed-port`）、批量检测美国节点（独立隔离 `verge-mihomo` 临时内核与端口，不改变当前节点与系统代理）、批量检测全部独立节点。
@@ -93,6 +94,7 @@ python3 -B -m unittest discover -s macos -p "test_*.py" -v
 > **安全与隐私提示**：  
 > - 本工具仅用于检测代理出口 IP 的服务地区准入状态，不用于绕过任何服务商限制；同时请注意，Gemini / Antigravity 除出口 IP 外亦校验 Google 账号自身归属地。  
 > - 若在本地使用 Windows 版保存过个人 Gemini API Key（经本机 DPAPI 加密）或常用节点使用记录，向外分享程序文件夹前请先清空 `data/` 目录；macOS 批量报告保存于 `~/Library/Application Support/GeminiRegionChecker/Reports/`，分享前请注意对节点名称脱敏。
+> - 本项目由antigravity辅助开发。
 
 ---
 
